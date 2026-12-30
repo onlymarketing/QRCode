@@ -1,0 +1,965 @@
+<!DOCTYPE html>
+<html lang="ta">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>UPI QR Generator | பல கணக்கு QR உருவாக்கி</title>
+    <!-- Tailwind CSS -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <!-- Google Fonts: Inter & Noto Sans Tamil -->
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=Noto+Sans+Tamil:wght@400;500;600;700&display=swap" rel="stylesheet">
+    <!-- QRCode.js Library -->
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/qrcodejs/1.0.0/qrcode.min.js"></script>
+    
+    <style>
+        body {
+            font-family: 'Inter', 'Noto Sans Tamil', sans-serif;
+            -webkit-tap-highlight-color: transparent;
+        }
+        /* Hide scrollbars cleanly for horizontal account strip */
+        .no-scrollbar::-webkit-scrollbar {
+            display: none;
+        }
+        .no-scrollbar {
+            -ms-overflow-style: none;
+            scrollbar-width: none;
+        }
+        #qrcode img, #qrcode canvas {
+            margin: 0 auto;
+            max-width: 100%;
+            height: auto !important;
+            border-radius: 8px;
+        }
+        .fade-in {
+            animation: fadeIn 0.25s ease-out;
+        }
+        @keyframes fadeIn {
+            from { opacity: 0; transform: translateY(8px); }
+            to { opacity: 1; transform: translateY(0); }
+        }
+    </style>
+</head>
+<body class="bg-slate-100 text-slate-800 min-h-screen flex flex-col">
+
+    <!-- Top Header -->
+    <header class="bg-indigo-700 text-white shadow-md sticky top-0 z-30">
+        <div class="max-w-md mx-auto px-4 py-3.5 flex items-center justify-between gap-2">
+            <div class="flex items-center space-x-2.5 overflow-hidden">
+                <div class="bg-white/20 p-2 rounded-xl shrink-0">
+                    <svg xmlns="http://www.w3.org/2000/svg" class="h-5 w-5 text-white" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2.2">
+                        <path stroke-linecap="round" stroke-linejoin="round" d="M12 4v1m6 11h2m-6 0h-2v4m0-11v3m0 0h.01M12 12h4.01M16 20h4M4 12h4m12 0h.01M5 8h2a1 1 0 001-1V5a1 1 0 00-1-1H5a1 1 0 00-1 1v2a1 1 0 001 1zm12 0h2a1 1 0 001-1V5a1 1 0 00-1-1h-2a1 1 0 00-1 1v2a1 1 0 001 1zM5 20h2a1 1 0 001-1v-2a1 1 0 00-1-1H5a1 1 0 00-1 1v2a1 1 0 001 1z" />
+                    </svg>
+                </div>
+                <div class="truncate">
+                    <h1 class="font-bold text-base leading-tight truncate">UPI QR Generator</h1>
+                    <p class="text-[11px] text-indigo-200 truncate">பல கணக்கு QR உருவாக்கி</p>
+                </div>
+            </div>
+            <button 
+                onclick="openManageModal('list')" 
+                class="bg-indigo-600 hover:bg-indigo-500 active:scale-95 transition px-3 py-2 rounded-xl text-xs font-bold flex items-center gap-1.5 border border-indigo-400/50 shrink-0 shadow-sm"
+            >
+                <svg xmlns="http://www.w3.org/2000/svg" class="h-4 w-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
+                    <path stroke-linecap="round" stroke-linejoin="round" d="M19 11H5m14 0a2 2 0 012 2v6a2 2 0 01-2 2H5a2 2 0 01-2-2v-6a2 2 0 012-2m14 0V9a2 2 0 00-2-2M5 11V9a2 2 0 012-2m0 0V5a2 2 0 012-2h6a2 2 0 012 2v2M7 7h10" />
+                </svg>
+                <span>அக்கவுண்ட்கள்</span>
+            </button>
+        </div>
+    </header>
+
+    <!-- Toast Notification (No alert/confirm used) -->
+    <div id="toast" class="fixed top-20 left-1/2 -translate-x-1/2 z-50 hidden transition-all duration-300 pointer-events-none">
+        <div id="toastContent" class="bg-slate-900 text-white px-5 py-2.5 rounded-full shadow-xl text-xs sm:text-sm font-semibold flex items-center gap-2 whitespace-nowrap">
+        </div>
+    </div>
+
+    <!-- Main Content -->
+    <main class="max-w-md w-full mx-auto px-4 py-4 flex-1 flex flex-col gap-4">
+
+        <!-- Account Selector Strip -->
+        <section class="w-full">
+            <div class="flex items-center justify-between mb-2 px-1">
+                <h2 class="text-xs font-bold uppercase tracking-wider text-slate-500">
+                    கணக்கைத் தேர்ந்தெடுக்கவும் (Select Account)
+                </h2>
+                <span id="accountCountBadge" class="text-[11px] font-bold bg-indigo-100 text-indigo-700 px-2 py-0.5 rounded-full">0</span>
+            </div>
+            
+            <div id="accountSelectorStrip" class="flex items-stretch gap-2.5 overflow-x-auto no-scrollbar pb-1.5">
+                <!-- Populated dynamically via JS -->
+            </div>
+        </section>
+
+        <!-- Main QR Generation Card -->
+        <section class="bg-white rounded-3xl shadow-sm border border-slate-200/80 p-5">
+            <!-- Active Account Summary Bar -->
+            <div id="activeAccountSummary" class="flex items-center justify-between bg-indigo-50/80 border border-indigo-100 rounded-2xl px-3.5 py-2.5 mb-4">
+                <div class="overflow-hidden pr-2">
+                    <div class="flex items-center gap-1.5">
+                        <span class="w-2 h-2 rounded-full bg-indigo-600 shrink-0"></span>
+                        <p id="activeAccLabel" class="text-xs font-bold text-indigo-900 truncate">No Account Selected</p>
+                    </div>
+                    <p id="activeAccUpi" class="text-[11px] text-indigo-700/80 truncate mt-0.5 pl-3.5">Add an account to start</p>
+                </div>
+                <button onclick="openManageModal('form')" class="text-[11px] font-bold text-indigo-700 bg-white border border-indigo-200 px-2.5 py-1.5 rounded-xl shrink-0 active:scale-95 transition">
+                    + Add
+                </button>
+            </div>
+
+            <!-- Amount Input -->
+            <label for="amountInput" class="block text-xs font-bold uppercase tracking-wider text-slate-500 mb-2">
+                தொகை (Amount in ₹)
+            </label>
+            <div class="relative flex items-center bg-slate-50 border-2 border-slate-200 focus-within:border-indigo-600 focus-within:bg-white rounded-2xl transition px-4 py-2.5">
+                <span class="text-3xl font-extrabold text-slate-400 mr-2 select-none">₹</span>
+                <input 
+                    type="text" 
+                    id="amountInput" 
+                    inputmode="decimal" 
+                    placeholder="0"
+                    class="w-full bg-transparent text-4xl font-extrabold text-slate-900 outline-none placeholder-slate-300"
+                    autocomplete="off"
+                >
+                <button id="clearAmountBtn" onclick="clearAmountOnly()" class="hidden text-slate-400 hover:text-slate-600 p-1">
+                    <svg xmlns="http://www.w3.org/2000/svg" class="h-6 w-6" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
+                        <path stroke-linecap="round" stroke-linejoin="round" d="M6 18L18 6M6 6l12 12" />
+                    </svg>
+                </button>
+            </div>
+
+            <!-- Quick Amount Preset Buttons (+100, +500, +1000, +2000) -->
+            <div class="grid grid-cols-4 gap-2 mt-3">
+                <button type="button" onclick="addQuickAmount(100)" class="py-2.5 bg-slate-100 hover:bg-indigo-50 hover:text-indigo-700 active:scale-95 text-slate-700 font-bold text-xs sm:text-sm rounded-xl border border-slate-200 transition">+100</button>
+                <button type="button" onclick="addQuickAmount(500)" class="py-2.5 bg-slate-100 hover:bg-indigo-50 hover:text-indigo-700 active:scale-95 text-slate-700 font-bold text-xs sm:text-sm rounded-xl border border-slate-200 transition">+500</button>
+                <button type="button" onclick="addQuickAmount(1000)" class="py-2.5 bg-slate-100 hover:bg-indigo-50 hover:text-indigo-700 active:scale-95 text-slate-700 font-bold text-xs sm:text-sm rounded-xl border border-slate-200 transition">+1000</button>
+                <button type="button" onclick="addQuickAmount(2000)" class="py-2.5 bg-slate-100 hover:bg-indigo-50 hover:text-indigo-700 active:scale-95 text-slate-700 font-bold text-xs sm:text-sm rounded-xl border border-slate-200 transition">+2000</button>
+            </div>
+
+            <!-- Optional Note Input -->
+            <div class="mt-4">
+                <label for="noteInput" class="block text-xs font-semibold text-slate-500 mb-1.5">
+                    குறிப்பு (Optional Note / Reference)
+                </label>
+                <input 
+                    type="text" 
+                    id="noteInput" 
+                    placeholder="உதா: Bill #102 அல்லது பெயர்"
+                    class="w-full bg-slate-50 border border-slate-200 focus:border-indigo-500 focus:bg-white rounded-xl px-4 py-2.5 text-sm text-slate-800 outline-none transition"
+                >
+            </div>
+
+            <!-- Generate QR Button -->
+            <button 
+                onclick="generateQR()" 
+                class="w-full mt-5 bg-indigo-700 hover:bg-indigo-800 active:scale-[0.98] text-white font-bold text-base py-4 rounded-2xl shadow-lg shadow-indigo-200 transition flex items-center justify-center gap-2"
+            >
+                <svg xmlns="http://www.w3.org/2000/svg" class="h-5 w-5" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2.5">
+                    <path stroke-linecap="round" stroke-linejoin="round" d="M12 4v1m6 11h2m-6 0h-2v4m0-11v3m0 0h.01M12 12h4.01M16 20h4M4 12h4m12 0h.01M5 8h2a1 1 0 001-1V5a1 1 0 00-1-1H5a1 1 0 00-1 1v2a1 1 0 001 1zm12 0h2a1 1 0 001-1V5a1 1 0 00-1-1h-2a1 1 0 00-1 1v2a1 1 0 001 1zM5 20h2a1 1 0 001-1v-2a1 1 0 00-1-1H5a1 1 0 00-1 1v2a1 1 0 001 1z" />
+                </svg>
+                <span>QR உருவாக்கு (Generate QR)</span>
+            </button>
+        </section>
+
+        <!-- Generated QR Display Card -->
+        <section id="qrResultCard" class="hidden bg-white rounded-3xl shadow-md border border-slate-200 p-5 text-center fade-in">
+            <div class="inline-flex items-center gap-1.5 bg-emerald-50 text-emerald-700 text-xs font-bold px-3 py-1 rounded-full mb-2">
+                <span class="w-2 h-2 rounded-full bg-emerald-500 animate-pulse"></span>
+                <span>ஸ்கேன் செய்து செலுத்தவும் (Scan to Pay)</span>
+            </div>
+
+            <h2 id="displayAccountName" class="font-bold text-slate-900 text-lg leading-snug">Account Name</h2>
+            
+            <!-- Exact ₹ Amount -->
+            <div class="bg-slate-50 border border-slate-200/80 rounded-2xl py-2 px-5 inline-block my-2.5">
+                <span id="displayAmount" class="text-4xl font-extrabold text-indigo-700 tracking-tight">₹0</span>
+            </div>
+
+            <p id="displayNote" class="hidden text-xs font-medium text-slate-600 mb-3"></p>
+
+            <!-- High Contrast Pure White QR Container -->
+            <div class="bg-white p-4 rounded-2xl border-2 border-slate-100 shadow-inner inline-block mx-auto">
+                <div id="qrcode" class="flex items-center justify-center min-h-[220px] min-w-[220px]"></div>
+            </div>
+
+            <!-- UPI ID below QR -->
+            <p id="displayUpiId" class="text-xs font-semibold text-slate-600 mt-3">company@upi</p>
+            <p class="text-[11px] text-slate-400 mt-1">GPay • PhonePe • Paytm • BHIM</p>
+
+            <!-- Download & Share Buttons -->
+            <div class="grid grid-cols-2 gap-3 mt-5">
+                <button 
+                    onclick="downloadQR()" 
+                    class="bg-slate-900 hover:bg-slate-800 active:scale-95 text-white font-bold text-xs sm:text-sm py-3 rounded-xl shadow-sm transition flex items-center justify-center gap-1.5"
+                >
+                    <svg xmlns="http://www.w3.org/2000/svg" class="h-4 w-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2.2">
+                        <path stroke-linecap="round" stroke-linejoin="round" d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-4l-4 4m0 0l-4-4m4 4V4" />
+                    </svg>
+                    <span>சேமிக்க (Download)</span>
+                </button>
+                <button 
+                    onclick="shareQR()" 
+                    class="bg-emerald-600 hover:bg-emerald-700 active:scale-95 text-white font-bold text-xs sm:text-sm py-3 rounded-xl shadow-sm transition flex items-center justify-center gap-1.5"
+                >
+                    <svg xmlns="http://www.w3.org/2000/svg" class="h-4 w-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2.2">
+                        <path stroke-linecap="round" stroke-linejoin="round" d="M8.684 13.342C8.886 12.938 9 12.482 9 12c0-.482-.114-.938-.316-1.342m0 2.684a3 3 0 110-2.684m0 2.684l6.632 3.316m-6.632-6l6.632-3.316m0 0a3 3 0 105.367-2.684 3 3 0 00-5.367 2.684zm0 9.316a3 3 0 105.368 2.684 3 3 0 00-5.368-2.684z" />
+                    </svg>
+                    <span>ஷேர் செய்ய (Share)</span>
+                </button>
+            </div>
+        </section>
+
+    </main>
+
+    <!-- Manage Accounts Modal -->
+    <div id="manageModal" class="fixed inset-0 bg-slate-900/60 backdrop-blur-sm z-40 hidden flex items-end sm:items-center justify-center p-0 sm:p-4">
+        <div class="bg-white w-full max-w-md rounded-t-3xl sm:rounded-3xl shadow-2xl overflow-hidden max-h-[92vh] flex flex-col fade-in">
+            
+            <!-- Modal Header -->
+            <div class="px-5 py-4 bg-slate-50 border-b border-slate-200 flex items-center justify-between shrink-0">
+                <div>
+                    <h2 id="modalTitle" class="font-bold text-slate-900 text-base">அக்கவுண்ட்கள் (Manage Accounts)</h2>
+                    <p id="modalSubtitle" class="text-xs text-slate-500">உங்கள் போனில் பாதுகாப்பாக சேமிக்கப்படும்</p>
+                </div>
+                <button onclick="closeManageModal()" class="text-slate-500 hover:text-slate-800 p-2 rounded-full bg-slate-200/70 active:scale-95 transition">
+                    <svg xmlns="http://www.w3.org/2000/svg" class="h-5 w-5" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2.5">
+                        <path stroke-linecap="round" stroke-linejoin="round" d="M6 18L18 6M6 6l12 12" />
+                    </svg>
+                </button>
+            </div>
+
+            <!-- VIEW 1: Saved Accounts List -->
+            <div id="modalListView" class="p-4 overflow-y-auto flex-1 space-y-3">
+                <button 
+                    onclick="openAccountForm()" 
+                    class="w-full py-3 border-2 border-dashed border-indigo-300 bg-indigo-50/50 hover:bg-indigo-50 text-indigo-700 font-bold text-sm rounded-2xl transition flex items-center justify-center gap-2 active:scale-[0.98]"
+                >
+                    <svg xmlns="http://www.w3.org/2000/svg" class="h-5 w-5" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2.5">
+                        <path stroke-linecap="round" stroke-linejoin="round" d="M12 4v16m8-8H4" />
+                    </svg>
+                    <span>புதிய அக்கவுண்ட் சேர்க்க (+ Add Account)</span>
+                </button>
+
+                <div id="savedAccountsList" class="space-y-2.5 pb-4">
+                    <!-- Rendered dynamically -->
+                </div>
+            </div>
+
+            <!-- VIEW 2: Add / Edit Account Form -->
+            <div id="modalFormView" class="hidden p-5 overflow-y-auto flex-1">
+                <button onclick="showModalView('list')" class="inline-flex items-center gap-1 text-xs font-bold text-slate-500 hover:text-indigo-700 mb-4">
+                    <svg xmlns="http://www.w3.org/2000/svg" class="h-4 w-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2.5">
+                        <path stroke-linecap="round" stroke-linejoin="round" d="M15 19l-7-7 7-7" />
+                    </svg>
+                    <span>பட்டியலுக்குத் திரும்புக (Back to List)</span>
+                </button>
+
+                <!-- Mode Switcher Tabs -->
+                <div class="flex bg-slate-100 p-1 rounded-xl mb-4">
+                    <button id="tabSimpleBtn" onclick="switchFormMode('simple')" class="flex-1 py-2 text-xs font-bold rounded-lg transition bg-white text-indigo-700 shadow-sm">
+                        Mode A: Simple UPI ID
+                    </button>
+                    <button id="tabLinkBtn" onclick="switchFormMode('link')" class="flex-1 py-2 text-xs font-bold rounded-lg transition text-slate-600">
+                        Mode B: Full UPI Link
+                    </button>
+                </div>
+
+                <input type="hidden" id="editAccountId">
+
+                <!-- Common Field: Account Label / Nickname -->
+                <div class="mb-3.5">
+                    <label class="block text-xs font-bold text-slate-700 mb-1.5">அக்கவுண்ட் பெயர் / அடையாளம் (Account Label)*</label>
+                    <input 
+                        type="text" 
+                        id="formLabelInput" 
+                        placeholder="உதா: Main Company, Branch 2"
+                        class="w-full bg-slate-50 border border-slate-300 focus:border-indigo-600 focus:bg-white rounded-xl px-3.5 py-2.5 text-sm text-slate-800 outline-none"
+                    >
+                </div>
+
+                <!-- Mode A: Simple UPI ID -->
+                <div id="formSimpleFields" class="space-y-3.5">
+                    <div>
+                        <label class="block text-xs font-bold text-slate-700 mb-1.5">UPI ID (pa)*</label>
+                        <input 
+                            type="text" 
+                            id="formUpiIdInput" 
+                            placeholder="உதா: name@okicici"
+                            class="w-full bg-slate-50 border border-slate-300 focus:border-indigo-600 focus:bg-white rounded-xl px-3.5 py-2.5 text-sm text-slate-800 outline-none"
+                        >
+                    </div>
+                    <div>
+                        <label class="block text-xs font-bold text-slate-700 mb-1.5">பணம் பெறுபவர் பெயர் (Payee Name)</label>
+                        <input 
+                            type="text" 
+                            id="formPayeeNameInput" 
+                            placeholder="உதா: Sri Murugan Traders"
+                            class="w-full bg-slate-50 border border-slate-300 focus:border-indigo-600 focus:bg-white rounded-xl px-3.5 py-2.5 text-sm text-slate-800 outline-none"
+                        >
+                    </div>
+                </div>
+
+                <!-- Mode B: Full UPI Link -->
+                <div id="formLinkFields" class="hidden space-y-3">
+                    <div class="bg-indigo-50 border border-indigo-100 rounded-xl p-3 text-xs text-indigo-800 leading-relaxed">
+                        <strong>Merchant QR:</strong> Google Lens மூலம் உங்கள் கம்பெனி QR-ஐ ஸ்கேன் செய்து கிடைக்கும் <code>upi://pay?...</code> லிங்க்கை அப்படியே பேஸ்ட் செய்யவும்.
+                    </div>
+                    <div>
+                        <label class="block text-xs font-bold text-slate-700 mb-1.5">முழு UPI லிங்க் (Full UPI Link)*</label>
+                        <textarea 
+                            id="formFullLinkInput" 
+                            rows="3" 
+                            placeholder="upi://pay?pa=company@okicici&pn=Company&mc=..."
+                            class="w-full bg-slate-50 border border-slate-300 focus:border-indigo-600 focus:bg-white rounded-xl px-3.5 py-2.5 text-xs font-mono text-slate-800 outline-none"
+                        ></textarea>
+                    </div>
+                </div>
+
+                <!-- Set as Default Checkbox -->
+                <label class="flex items-center gap-2.5 mt-4 cursor-pointer select-none">
+                    <input type="checkbox" id="formDefaultCheck" class="w-4 h-4 accent-indigo-700 rounded">
+                    <span class="text-xs font-semibold text-slate-700">இதை முதன்மை அக்கவுண்டாக (Default) அமைக்கவும்</span>
+                </label>
+
+                <button 
+                    onclick="saveAccountFromForm()" 
+                    class="w-full mt-5 bg-indigo-700 hover:bg-indigo-800 active:scale-[0.98] text-white font-bold py-3.5 rounded-xl shadow-md transition"
+                >
+                    சேமிக்கவும் (Save Account)
+                </button>
+            </div>
+        </div>
+    </div>
+
+    <footer class="text-center py-4 text-[11px] text-slate-400">
+        100% Secure • தகவல்கள் உங்கள் மொபைலில் மட்டுமே சேமிக்கப்படும்
+    </footer>
+
+    <script>
+        // LocalStorage Keys
+        const ACCOUNTS_KEY = 'upi_qr_multi_accounts_v1';
+        const ACTIVE_ID_KEY = 'upi_qr_active_account_id_v1';
+
+        let accounts = [];
+        let activeAccountId = null;
+        let currentFormMode = 'simple'; // 'simple' or 'link'
+        let qrInstance = null;
+
+        // Track last generated QR metadata for download/share
+        let lastQRData = {
+            accountLabel: '',
+            payeeName: '',
+            upiId: '',
+            amount: '',
+            upiUrl: ''
+        };
+
+        window.addEventListener('DOMContentLoaded', () => {
+            initApp();
+
+            const amountInput = document.getElementById('amountInput');
+            amountInput.addEventListener('input', (e) => {
+                let val = e.target.value.replace(/[^0-9.]/g, '');
+                const parts = val.split('.');
+                if (parts.length > 2) val = parts[0] + '.' + parts.slice(1).join('');
+                if (parts[1] && parts[1].length > 2) val = parts[0] + '.' + parts[1].substring(0, 2);
+                e.target.value = val;
+                document.getElementById('clearAmountBtn').classList.toggle('hidden', !val);
+            });
+
+            amountInput.addEventListener('keydown', (e) => {
+                if (e.key === 'Enter') {
+                    e.target.blur();
+                    generateQR();
+                }
+            });
+        });
+
+        function initApp() {
+            const rawAccounts = localStorage.getItem(ACCOUNTS_KEY);
+            if (!rawAccounts) {
+                // Pre-populate 2 clear sample accounts only if localStorage is completely empty
+                accounts = [
+                    {
+                        id: 'acc_sample_1',
+                        label: 'Main Company',
+                        mode: 'simple',
+                        pa: 'maincompany@okicici',
+                        pn: 'Main Company',
+                        fullLink: '',
+                        isDefault: true
+                    },
+                    {
+                        id: 'acc_sample_2',
+                        label: 'Branch 2',
+                        mode: 'simple',
+                        pa: 'branch2@ybl',
+                        pn: 'Branch 2 Store',
+                        fullLink: '',
+                        isDefault: false
+                    }
+                ];
+                saveAccountsToStorage();
+                activeAccountId = 'acc_sample_1';
+                localStorage.setItem(ACTIVE_ID_KEY, activeAccountId);
+            } else {
+                try {
+                    accounts = JSON.parse(rawAccounts) || [];
+                } catch (e) {
+                    accounts = [];
+                }
+                const savedActive = localStorage.getItem(ACTIVE_ID_KEY);
+                const defaultAcc = accounts.find(a => a.isDefault) || accounts[0];
+                activeAccountId = accounts.some(a => a.id === savedActive) ? savedActive : (defaultAcc ? defaultAcc.id : null);
+            }
+
+            renderAccountSelector();
+            renderActiveSummary();
+        }
+
+        function saveAccountsToStorage() {
+            localStorage.setItem(ACCOUNTS_KEY, JSON.stringify(accounts));
+        }
+
+        function showToast(msg, isError = false) {
+            const toast = document.getElementById('toast');
+            const content = document.getElementById('toastContent');
+            content.className = `${isError ? 'bg-red-600' : 'bg-slate-900'} text-white px-5 py-2.5 rounded-full shadow-xl text-xs sm:text-sm font-semibold flex items-center gap-2 whitespace-nowrap`;
+            content.textContent = msg;
+            toast.classList.remove('hidden');
+            clearTimeout(window._toastTimer);
+            window._toastTimer = setTimeout(() => {
+                toast.classList.add('hidden');
+            }, 2600);
+        }
+
+        function getAccountDisplayMeta(acc) {
+            if (!acc) return { label: '', pa: '', pn: '' };
+            if (acc.mode === 'link' && acc.fullLink) {
+                try {
+                    const u = new URL(acc.fullLink.trim());
+                    return {
+                        label: acc.label || 'Merchant',
+                        pa: u.searchParams.get('pa') || 'Merchant QR',
+                        pn: decodeURIComponent(u.searchParams.get('pn') || acc.label || 'Merchant')
+                    };
+                } catch (e) {
+                    return { label: acc.label, pa: 'Invalid Link', pn: acc.label };
+                }
+            }
+            return {
+                label: acc.label || 'Account',
+                pa: acc.pa || '',
+                pn: acc.pn || acc.label || 'Merchant'
+            };
+        }
+
+        function renderAccountSelector() {
+            const strip = document.getElementById('accountSelectorStrip');
+            document.getElementById('accountCountBadge').textContent = accounts.length;
+            strip.innerHTML = '';
+
+            accounts.forEach(acc => {
+                const isActive = acc.id === activeAccountId;
+                const meta = getAccountDisplayMeta(acc);
+
+                const card = document.createElement('button');
+                card.type = 'button';
+                card.onclick = () => selectAccount(acc.id);
+                card.className = `shrink-0 text-left px-3.5 py-2.5 rounded-2xl border-2 transition active:scale-95 min-w-[140px] max-w-[190px] ${
+                    isActive
+                        ? 'bg-indigo-600 border-indigo-600 text-white shadow-md shadow-indigo-200'
+                        : 'bg-white border-slate-200 text-slate-800 hover:border-indigo-300'
+                }`;
+
+                card.innerHTML = `
+                    <div class="flex items-center justify-between gap-1.5">
+                        <span class="font-bold text-xs truncate">${escapeHtml(meta.label)}</span>
+                        ${isActive ? '<span class="w-2 h-2 rounded-full bg-emerald-300 shrink-0"></span>' : (acc.isDefault ? '<span class="text-[9px] font-bold px-1.5 py-0.5 rounded bg-amber-100 text-amber-800 shrink-0">DEF</span>' : '')}
+                    </div>
+                    <p class="text-[11px] truncate mt-0.5 ${isActive ? 'text-indigo-100' : 'text-slate-500'}">${escapeHtml(meta.pa)}</p>
+                `;
+                strip.appendChild(card);
+            });
+
+            // Quick "+ Add" button at the end of the strip
+            const addBtn = document.createElement('button');
+            addBtn.type = 'button';
+            addBtn.onclick = () => openManageModal('form');
+            addBtn.className = 'shrink-0 px-4 py-2.5 rounded-2xl border-2 border-dashed border-indigo-300 bg-indigo-50/70 hover:bg-indigo-100 text-indigo-700 font-bold text-xs flex flex-col items-center justify-center gap-0.5 active:scale-95 transition min-w-[78px]';
+            addBtn.innerHTML = `<span class="text-base leading-none">+</span><span>Add</span>`;
+            strip.appendChild(addBtn);
+        }
+
+        function renderActiveSummary() {
+            const acc = accounts.find(a => a.id === activeAccountId);
+            const labelEl = document.getElementById('activeAccLabel');
+            const upiEl = document.getElementById('activeAccUpi');
+            if (acc) {
+                const meta = getAccountDisplayMeta(acc);
+                labelEl.textContent = meta.label;
+                upiEl.textContent = meta.pa;
+            } else {
+                labelEl.textContent = 'No Account Selected';
+                upiEl.textContent = 'Tap + Add to create an account';
+            }
+        }
+
+        function selectAccount(id) {
+            activeAccountId = id;
+            localStorage.setItem(ACTIVE_ID_KEY, id);
+            renderAccountSelector();
+            renderActiveSummary();
+
+            // If a QR code is already visible and an amount is entered, regenerate instantly for the new account
+            const qrCard = document.getElementById('qrResultCard');
+            const amountVal = parseFloat(document.getElementById('amountInput').value);
+            if (!qrCard.classList.contains('hidden') && !isNaN(amountVal) && amountVal > 0) {
+                generateQR();
+            } else {
+                const acc = accounts.find(a => a.id === id);
+                if (acc) showToast(`${acc.label} தேர்ந்தெடுக்கப்பட்டது`);
+            }
+        }
+
+        function addQuickAmount(addVal) {
+            const input = document.getElementById('amountInput');
+            const current = parseFloat(input.value) || 0;
+            const updated = current + addVal;
+            input.value = Number.isInteger(updated) ? updated : updated.toFixed(2);
+            document.getElementById('clearAmountBtn').classList.remove('hidden');
+        }
+
+        function clearAmountOnly() {
+            const input = document.getElementById('amountInput');
+            input.value = '';
+            document.getElementById('clearAmountBtn').classList.add('hidden');
+            input.focus();
+        }
+
+        function buildUpiUrl(acc, amount, note) {
+            let urlObj;
+            if (acc.mode === 'link' && acc.fullLink) {
+                urlObj = new URL(acc.fullLink.trim());
+            } else {
+                urlObj = new URL('upi://pay');
+                urlObj.searchParams.set('pa', acc.pa.trim());
+                if (acc.pn) urlObj.searchParams.set('pn', acc.pn.trim());
+            }
+
+            // Append/Replace amount & currency while preserving mc, sign, etc.
+            urlObj.searchParams.set('am', parseFloat(amount).toFixed(2).replace(/\.00$/, ''));
+            urlObj.searchParams.set('cu', 'INR');
+
+            if (note && note.trim().length > 0) {
+                urlObj.searchParams.set('tn', note.trim());
+            }
+            return urlObj.toString();
+        }
+
+        function generateQR() {
+            const acc = accounts.find(a => a.id === activeAccountId);
+            if (!acc) {
+                showToast('முதலில் ஒரு அக்கவுண்டைச் சேர்க்கவும்', true);
+                openManageModal('form');
+                return;
+            }
+
+            const rawAmt = document.getElementById('amountInput').value.trim();
+            const parsedAmt = parseFloat(rawAmt);
+            if (!rawAmt || isNaN(parsedAmt) || parsedAmt <= 0) {
+                showToast('சரியான தொகையை (Amount) உள்ளிடவும்', true);
+                document.getElementById('amountInput').focus();
+                return;
+            }
+
+            const note = document.getElementById('noteInput').value.trim();
+            let finalUrl = '';
+            try {
+                finalUrl = buildUpiUrl(acc, parsedAmt, note);
+            } catch (e) {
+                showToast('தவறான UPI லிங்க். அக்கவுண்டை Edit செய்யவும்.', true);
+                return;
+            }
+
+            const meta = getAccountDisplayMeta(acc);
+            const formattedAmount = parsedAmt.toLocaleString('en-IN', { maximumFractionDigits: 2 });
+
+            lastQRData = {
+                accountLabel: meta.label,
+                payeeName: meta.pn,
+                upiId: meta.pa,
+                amount: formattedAmount,
+                upiUrl: finalUrl
+            };
+
+            document.getElementById('displayAccountName').textContent = meta.pn;
+            document.getElementById('displayAmount').textContent = `₹${formattedAmount}`;
+            document.getElementById('displayUpiId').textContent = meta.pa;
+
+            const noteEl = document.getElementById('displayNote');
+            if (note) {
+                noteEl.textContent = `குறிப்பு: ${note}`;
+                noteEl.classList.remove('hidden');
+            } else {
+                noteEl.classList.add('hidden');
+            }
+
+            const qrContainer = document.getElementById('qrcode');
+            qrContainer.innerHTML = '';
+
+            qrInstance = new QRCode(qrContainer, {
+                text: finalUrl,
+                width: 240,
+                height: 240,
+                colorDark: '#000000',
+                colorLight: '#ffffff',
+                correctLevel: QRCode.CorrectLevel.H
+            });
+
+            const resultCard = document.getElementById('qrResultCard');
+            resultCard.classList.remove('hidden');
+            setTimeout(() => {
+                resultCard.scrollIntoView({ behavior: 'smooth', block: 'center' });
+            }, 80);
+        }
+
+        // Create high-res PNG canvas card with Account Name, Amount, QR, and UPI ID
+        function createExportCanvas() {
+            const qrCanvas = document.querySelector('#qrcode canvas');
+            const qrImg = document.querySelector('#qrcode img');
+            if (!qrCanvas && !qrImg) return null;
+
+            const c = document.createElement('canvas');
+            const ctx = c.getContext('2d');
+            c.width = 600;
+            c.height = 790;
+
+            ctx.fillStyle = '#FFFFFF';
+            ctx.fillRect(0, 0, c.width, c.height);
+
+            // Top Indigo Accent
+            ctx.fillStyle = '#4338CA';
+            ctx.fillRect(0, 0, c.width, 16);
+
+            // Account Name
+            ctx.fillStyle = '#0F172A';
+            ctx.font = 'bold 34px Inter, sans-serif';
+            ctx.textAlign = 'center';
+            ctx.fillText(lastQRData.payeeName || lastQRData.accountLabel, 300, 90);
+
+            // Amount
+            ctx.fillStyle = '#4338CA';
+            ctx.font = 'bold 58px Inter, sans-serif';
+            ctx.fillText(`₹${lastQRData.amount}`, 300, 165);
+
+            // Subtitle
+            ctx.fillStyle = '#64748B';
+            ctx.font = '600 22px Inter, sans-serif';
+            ctx.fillText('Scan with any UPI App to Pay', 300, 215);
+
+            // Draw QR
+            ctx.drawImage(qrCanvas || qrImg, 100, 245, 400, 400);
+
+            // UPI ID
+            ctx.fillStyle = '#334155';
+            ctx.font = '600 24px Inter, sans-serif';
+            ctx.fillText(lastQRData.upiId, 300, 695);
+
+            // Apps footer
+            ctx.fillStyle = '#94A3B8';
+            ctx.font = '500 20px Inter, sans-serif';
+            ctx.fillText('GPay  •  PhonePe  •  Paytm  •  BHIM', 300, 742);
+
+            return c;
+        }
+
+        function downloadQR() {
+            const canvas = createExportCanvas();
+            if (!canvas) {
+                showToast('QR கோடு இன்னும் உருவாக்கப்படவில்லை', true);
+                return;
+            }
+            const fileName = `UPI_${lastQRData.accountLabel.replace(/\s+/g, '_')}_${lastQRData.amount.replace(/,/g, '')}.png`;
+            const link = document.createElement('a');
+            link.download = fileName;
+            link.href = canvas.toDataURL('image/png');
+            link.click();
+            showToast('QR படம் சேமிக்கப்பட்டது ✓');
+        }
+
+        async function shareQR() {
+            const canvas = createExportCanvas();
+            if (!canvas) {
+                showToast('QR கோடு இன்னும் உருவாக்கப்படவில்லை', true);
+                return;
+            }
+
+            const shareText = `${lastQRData.payeeName} (${lastQRData.upiId}) - ₹${lastQRData.amount} செலுத்தவும்.\n${lastQRData.upiUrl}`;
+
+            canvas.toBlob(async (blob) => {
+                const fileName = `UPI_QR_${lastQRData.amount.replace(/,/g, '')}.png`;
+                const file = blob ? new File([blob], fileName, { type: 'image/png' }) : null;
+
+                // 1. Try sharing PNG file via Web Share API
+                if (file && navigator.canShare && navigator.canShare({ files: [file] })) {
+                    try {
+                        await navigator.share({
+                            title: `Payment QR - ₹${lastQRData.amount}`,
+                            text: `${lastQRData.payeeName} - ₹${lastQRData.amount}`,
+                            files: [file]
+                        });
+                        return;
+                    } catch (err) {
+                        if (err.name === 'AbortError') return;
+                    }
+                }
+
+                // 2. Fallback: Share text link if file share not supported
+                if (navigator.share) {
+                    try {
+                        await navigator.share({
+                            title: `Pay ₹${lastQRData.amount}`,
+                            text: shareText
+                        });
+                        return;
+                    } catch (err) {
+                        if (err.name === 'AbortError') return;
+                    }
+                }
+
+                // 3. Final fallback: Copy text to clipboard
+                const ta = document.createElement('textarea');
+                ta.value = shareText;
+                document.body.appendChild(ta);
+                ta.select();
+                document.execCommand('copy');
+                document.body.removeChild(ta);
+                showToast('பேமெண்ட் விவரம் காப்பி செய்யப்பட்டது ✓');
+            }, 'image/png');
+        }
+
+        // --- Manage Accounts Modal Logic ---
+
+        function openManageModal(initialView = 'list') {
+            document.getElementById('manageModal').classList.remove('hidden');
+            if (initialView === 'form') {
+                openAccountForm();
+            } else {
+                showModalView('list');
+                renderSavedAccountsList();
+            }
+        }
+
+        function closeManageModal() {
+            document.getElementById('manageModal').classList.add('hidden');
+        }
+
+        function showModalView(view) {
+            const listView = document.getElementById('modalListView');
+            const formView = document.getElementById('modalFormView');
+            const title = document.getElementById('modalTitle');
+            if (view === 'list') {
+                listView.classList.remove('hidden');
+                formView.classList.add('hidden');
+                title.textContent = 'அக்கவுண்ட்கள் (Manage Accounts)';
+                renderSavedAccountsList();
+            } else {
+                listView.classList.add('hidden');
+                formView.classList.remove('hidden');
+            }
+        }
+
+        function renderSavedAccountsList() {
+            const container = document.getElementById('savedAccountsList');
+            container.innerHTML = '';
+
+            if (accounts.length === 0) {
+                container.innerHTML = `<p class="text-center text-xs text-slate-400 py-8">சேமிக்கப்பட்ட அக்கவுண்ட்கள் எதுவும் இல்லை.</p>`;
+                return;
+            }
+
+            accounts.forEach(acc => {
+                const meta = getAccountDisplayMeta(acc);
+                const row = document.createElement('div');
+                row.className = 'bg-slate-50 border border-slate-200 rounded-2xl p-3.5 flex flex-col gap-2.5';
+
+                row.innerHTML = `
+                    <div class="flex items-start justify-between gap-2">
+                        <div class="overflow-hidden">
+                            <div class="flex items-center gap-2">
+                                <span class="font-bold text-slate-900 text-sm truncate">${escapeHtml(meta.label)}</span>
+                                ${acc.isDefault ? '<span class="text-[10px] font-bold bg-amber-100 text-amber-800 px-2 py-0.5 rounded-full shrink-0">Default</span>' : ''}
+                                <span class="text-[10px] font-bold bg-slate-200 text-slate-600 px-2 py-0.5 rounded-full shrink-0">${acc.mode === 'link' ? 'Merchant Link' : 'UPI ID'}</span>
+                            </div>
+                            <p class="text-xs text-slate-500 truncate mt-0.5">${escapeHtml(meta.pa)}</p>
+                        </div>
+                    </div>
+                    <div class="flex items-center gap-2 pt-1 border-t border-slate-200/70">
+                        ${!acc.isDefault ? `<button onclick="setDefaultAccount('${acc.id}')" class="flex-1 py-1.5 text-[11px] font-bold bg-white border border-slate-300 text-slate-700 rounded-xl hover:bg-indigo-50 hover:text-indigo-700 active:scale-95 transition">Set Default</button>` : `<span class="flex-1 py-1.5 text-[11px] font-bold text-emerald-700 text-center">✓ Primary Account</span>`}
+                        <button onclick="openAccountForm('${acc.id}')" class="px-3.5 py-1.5 text-[11px] font-bold bg-indigo-100 text-indigo-700 rounded-xl hover:bg-indigo-200 active:scale-95 transition">Edit</button>
+                        <button onclick="deleteAccount('${acc.id}')" class="px-3.5 py-1.5 text-[11px] font-bold bg-red-100 text-red-700 rounded-xl hover:bg-red-200 active:scale-95 transition">Delete</button>
+                    </div>
+                `;
+                container.appendChild(row);
+            });
+        }
+
+        function switchFormMode(mode) {
+            currentFormMode = mode;
+            const simpleFields = document.getElementById('formSimpleFields');
+            const linkFields = document.getElementById('formLinkFields');
+            const simpleBtn = document.getElementById('tabSimpleBtn');
+            const linkBtn = document.getElementById('tabLinkBtn');
+
+            if (mode === 'simple') {
+                simpleFields.classList.remove('hidden');
+                linkFields.classList.add('hidden');
+                simpleBtn.className = 'flex-1 py-2 text-xs font-bold rounded-lg transition bg-white text-indigo-700 shadow-sm';
+                linkBtn.className = 'flex-1 py-2 text-xs font-bold rounded-lg transition text-slate-600';
+            } else {
+                simpleFields.classList.add('hidden');
+                linkFields.classList.remove('hidden');
+                linkBtn.className = 'flex-1 py-2 text-xs font-bold rounded-lg transition bg-white text-indigo-700 shadow-sm';
+                simpleBtn.className = 'flex-1 py-2 text-xs font-bold rounded-lg transition text-slate-600';
+            }
+        }
+
+        function openAccountForm(editId = '') {
+            document.getElementById('editAccountId').value = editId;
+            if (editId) {
+                const acc = accounts.find(a => a.id === editId);
+                if (!acc) return;
+                document.getElementById('modalTitle').textContent = 'அக்கவுண்ட் திருத்து (Edit Account)';
+                document.getElementById('formLabelInput').value = acc.label || '';
+                document.getElementById('formUpiIdInput').value = acc.pa || '';
+                document.getElementById('formPayeeNameInput').value = acc.pn || '';
+                document.getElementById('formFullLinkInput').value = acc.fullLink || '';
+                document.getElementById('formDefaultCheck').checked = !!acc.isDefault;
+                switchFormMode(acc.mode || 'simple');
+            } else {
+                document.getElementById('modalTitle').textContent = 'புதிய அக்கவுண்ட் (Add Account)';
+                document.getElementById('formLabelInput').value = '';
+                document.getElementById('formUpiIdInput').value = '';
+                document.getElementById('formPayeeNameInput').value = '';
+                document.getElementById('formFullLinkInput').value = '';
+                document.getElementById('formDefaultCheck').checked = accounts.length === 0;
+                switchFormMode('simple');
+            }
+            showModalView('form');
+        }
+
+        function saveAccountFromForm() {
+            const editId = document.getElementById('editAccountId').value;
+            const label = document.getElementById('formLabelInput').value.trim();
+            const isDefault = document.getElementById('formDefaultCheck').checked;
+
+            if (!label) {
+                showToast('அக்கவுண்ட் பெயரை (Label) உள்ளிடவும்', true);
+                return;
+            }
+
+            let newObj = {
+                id: editId || ('acc_' + Date.now()),
+                label,
+                mode: currentFormMode,
+                pa: '',
+                pn: '',
+                fullLink: '',
+                isDefault
+            };
+
+            if (currentFormMode === 'simple') {
+                const pa = document.getElementById('formUpiIdInput').value.trim();
+                const pn = document.getElementById('formPayeeNameInput').value.trim();
+                if (!pa || !pa.includes('@')) {
+                    showToast('சரியான UPI ID-ஐ உள்ளிடவும்', true);
+                    return;
+                }
+                newObj.pa = pa;
+                newObj.pn = pn || label;
+            } else {
+                const fullLink = document.getElementById('formFullLinkInput').value.trim();
+                if (!fullLink || !fullLink.toLowerCase().startsWith('upi://pay')) {
+                    showToast('சரியான upi://pay?... லிங்க்கை உள்ளிடவும்', true);
+                    return;
+                }
+                try {
+                    const testUrl = new URL(fullLink);
+                    if (!testUrl.searchParams.get('pa')) {
+                        showToast('லிங்க்கில் UPI ID (pa) இல்லை', true);
+                        return;
+                    }
+                    newObj.fullLink = fullLink;
+                } catch (e) {
+                    showToast('தவறான லிங்க் வடிவம்', true);
+                    return;
+                }
+            }
+
+            if (isDefault) {
+                accounts.forEach(a => a.isDefault = false);
+            }
+
+            if (editId) {
+                const idx = accounts.findIndex(a => a.id === editId);
+                if (idx !== -1) accounts[idx] = newObj;
+            } else {
+                accounts.push(newObj);
+                activeAccountId = newObj.id;
+                localStorage.setItem(ACTIVE_ID_KEY, activeAccountId);
+            }
+
+            // Ensure at least one default exists
+            if (accounts.length > 0 && !accounts.some(a => a.isDefault)) {
+                accounts[0].isDefault = true;
+            }
+
+            saveAccountsToStorage();
+            renderAccountSelector();
+            renderActiveSummary();
+            showModalView('list');
+            showToast(editId ? 'அக்கவுண்ட் புதுப்பிக்கப்பட்டது ✓' : 'புதிய அக்கவுண்ட் சேர்க்கப்பட்டது ✓');
+        }
+
+        function setDefaultAccount(id) {
+            accounts.forEach(a => a.isDefault = (a.id === id));
+            activeAccountId = id;
+            localStorage.setItem(ACTIVE_ID_KEY, id);
+            saveAccountsToStorage();
+            renderAccountSelector();
+            renderActiveSummary();
+            renderSavedAccountsList();
+            showToast('முதன்மை அக்கவுண்ட் மாற்றப்பட்டது ✓');
+        }
+
+        function deleteAccount(id) {
+            accounts = accounts.filter(a => a.id !== id);
+            if (activeAccountId === id) {
+                const next = accounts.find(a => a.isDefault) || accounts[0];
+                activeAccountId = next ? next.id : null;
+                if (activeAccountId) {
+                    localStorage.setItem(ACTIVE_ID_KEY, activeAccountId);
+                } else {
+                    localStorage.removeItem(ACTIVE_ID_KEY);
+                }
+            }
+            if (accounts.length > 0 && !accounts.some(a => a.isDefault)) {
+                accounts[0].isDefault = true;
+            }
+            saveAccountsToStorage();
+            renderAccountSelector();
+            renderActiveSummary();
+            renderSavedAccountsList();
+            showToast('அக்கவுண்ட் நீக்கப்பட்டது');
+        }
+
+        function escapeHtml(str) {
+            return String(str).replace(/[&<>"']/g, (m) => ({
+                '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'
+            }[m]));
+        }
+    </script>
+</body>
+</html>
